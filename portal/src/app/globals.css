@@ -713,3 +713,80 @@
     animation: none !important;
   }
 }
+
+/* Guided enrolment — pose cues over the live camera (enroll-pose-guide.tsx).
+   Direction comes from --nudge-x / --nudge-y; static when motion is reduced. */
+@keyframes guide-nudge {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(var(--nudge-x, 0px), var(--nudge-y, 0px));
+  }
+}
+@keyframes guide-look {
+  0%,
+  15%,
+  100% {
+    transform: translate(0, 0);
+  }
+  45%,
+  75% {
+    transform: translate(
+      calc(var(--nudge-x, 0px) * 0.25),
+      calc(var(--nudge-y, 0px) * 0.25)
+    );
+  }
+}
+@keyframes guide-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes guide-flash {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.guide-nudge {
+  --nudge-x: 6px;
+}
+.guide-nudge,
+.guide-look,
+.guide-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.guide-look {
+  transform: translate(
+    calc(var(--nudge-x, 0px) * 0.25),
+    calc(var(--nudge-y, 0px) * 0.25)
+  );
+}
+.guide-flash {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-nudge {
+    animation: guide-nudge 1.2s ease-in-out infinite;
+  }
+  .guide-look {
+    animation: guide-look 2s ease-in-out infinite;
+  }
+  .guide-breathe {
+    animation: guide-breathe 2.4s ease-in-out infinite;
+  }
+  .guide-flash {
+    animation: guide-flash 0.35s ease-out;
+  }
+}

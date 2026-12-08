@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CameraPermissionModal } from "./camera-permission-modal";
+import { ENROLMENT_POSES, EnrollPoseGuide } from "./enroll-pose-guide";
 import {
   Card,
   CardContent,
@@ -28,8 +29,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-// Mirrors ENROLMENT_PHOTOS in app/protection.py: templates average this many captures.
-const ENROLMENT_PHOTOS = 5;
+// Mirrors ENROLMENT_PHOTOS in app/protection.py: templates average this many captures,
+// one per guided pose.
+const ENROLMENT_PHOTOS = ENROLMENT_POSES.length;
 
 type Mode = "enroll" | "verify" | "pay";
 
@@ -289,6 +291,10 @@ export function DemoWidget() {
             )
           }
 
+          {isCameraAllowed && mode === "enroll" && !enrollReady && !isBusy && (
+            <EnrollPoseGuide step={enrollShots.length} />
+          )}
+
           {/* Scanning overlay animation */}
           {isBusy && pending !== "delete" && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
@@ -311,26 +317,33 @@ export function DemoWidget() {
             {/* Enrolment captures */}
             <div>
               <div className="grid grid-cols-5 gap-2">
-                {Array.from({ length: ENROLMENT_PHOTOS }, (_, i) => (
+                {ENROLMENT_POSES.map((pose, i) => (
                   <div
-                    key={i}
+                    key={pose.direction}
                     className="aspect-square overflow-hidden rounded-md border border-border bg-black/40"
                   >
                     {enrollShots[i] ?
                       <img
                         src={enrollShots[i]}
-                        alt={`Enrolment photo ${i + 1}`}
+                        alt={`Enrolment photo ${i + 1}: ${pose.label.toLowerCase()}`}
                         className="h-full w-full object-cover"
                       />
-                    : <span className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        {i + 1}
+                    : <span
+                        className={`flex h-full items-center justify-center text-xs ${
+                          i === enrollShots.length ?
+                            "font-medium text-signal"
+                          : "text-muted-foreground"
+                        }`}
+                      >
+                        {pose.label}
                       </span>
                     }
                   </div>
                 ))}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Turn your head slightly between photos. Varied captures make a
+                Follow the guide on the camera: one photo looking straight,
+                then small turns left, right, up and down. Varied angles make a
                 stronger template.
               </p>
             </div>
