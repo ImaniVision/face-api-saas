@@ -9,6 +9,7 @@ import mediapipe as mp
 from insightface.app import FaceAnalysis
 from typing import List
 import logging
+import threading
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ class FaceEngine:
                 model_selection=1,  # 1 for full-range detection (better for selfies)
                 min_detection_confidence=0.7
             )
+            # MediaPipe graphs are not thread-safe, and requests run in worker threads.
+            self._face_detector_lock = threading.Lock()
             
             # Initialize InsightFace for embedding generation
             # Only detection + recognition: buffalo_l's landmark and gender/age models don't affect the
@@ -71,7 +74,9 @@ class FaceEngine:
         """
         Count faces with MediaPipe, which (unlike InsightFace) expects RGB.
         """
-        results = self.face_detector.process(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB))
+        image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+        with self._face_detector_lock:
+            results = self.face_detector.process(image_rgb)
         
         if not results.detections:
             return 0

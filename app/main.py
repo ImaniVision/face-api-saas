@@ -4,12 +4,14 @@ Enrols faces as cancelable (IronMask) templates and verifies against them. Raw e
 never leave this service.
 """
 
+import asyncio
 import base64
 import binascii
 import hmac
 import logging
 import os
-from typing import List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, List, Optional, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -97,6 +99,20 @@ async def _read_image(file: UploadFile, label: str) -> bytes:
     return image_bytes
 
 
+T = TypeVar("T")
+
+# Bounded so a burst queues instead of oversubscribing the CPU: one recognition already spreads
+# over all physical cores.
+INFERENCE_WORKERS = 4
+_inference_pool = ThreadPoolExecutor(max_workers=INFERENCE_WORKERS, thread_name_prefix="inference")
+
+
+async def _run_inference(fn: Callable[..., T], *args: object) -> T:
+    """Run blocking model work in a worker thread. On the event loop it would stall every other
+    request, /health included, until it finished."""
+    return await asyncio.get_running_loop().run_in_executor(_inference_pool, fn, *args)
+
+
 def _embed(image_bytes: bytes, label: str) -> List[float]:
     try:
         return face_engine.image_to_vector(image_bytes)
@@ -117,9 +133,12 @@ async def enroll(files: List[UploadFile] = File(...)):
     if len(files) != ENROLMENT_PHOTOS:
         raise HTTPException(status_code=400, detail=f"Enrolment needs exactly {ENROLMENT_PHOTOS} photos, got {len(files)}")
     try:
-        vectors = [_embed(await _read_image(f, f"Photo {i}"), f"Photo {i}") for i, f in enumerate(files, start=1)]
+        vectors = [
+            await _run_inference(_embed, await _read_image(f, f"Photo {i}"), f"Photo {i}")
+            for i, f in enumerate(files, start=1)
+        ]
         try:
-            template = protect(enrolment_template(vectors), ENROL_TEMPLATE_VERSION)
+            template = await _run_inference(protect, enrolment_template(vectors), ENROL_TEMPLATE_VERSION)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         logger.info("Enrolled a protected template")
@@ -151,9 +170,9 @@ async def verify_face(
             template = ProtectedTemplate(base64.b64decode(digest, validate=True), await helper.read(), version)
         except binascii.Error:
             raise HTTPException(status_code=400, detail="Malformed protected template")
-        probe = _embed(await _read_image(file, "Photo"), "Photo")
+        probe = await _run_inference(_embed, await _read_image(file, "Photo"), "Photo")
         try:
-            match = verify(probe, template)
+            match = await _run_inference(verify, probe, template)
         except ValueError:
             raise HTTPException(status_code=400, detail="Malformed protected template")
         logger.info(f"Verification complete: match={match}")
